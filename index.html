@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+  <title>Clasificador de Pájaros</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin: 20px;
+    }
+    #toolbar {
+      margin-bottom: 10px;
+    }
+    #canvas {
+      border: 2px solid #000;
+      cursor: crosshair;
+    }
+    #result {
+      margin-top: 15px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>Clasificador de Especies de Pájaros</h1>
+
+  <div id="toolbar">
+    <label>
+      Color:
+      <input type="color" id="colorPicker" value="#000000">
+    </label>
+    <label>
+      Grosor:
+      <input type="range" id="lineWidth" min="1" max="50" value="10">
+    </label>
+    <button id="clearBtn">Borrar</button>
+    <button id="predictBtn">Predecir</button>
+  </div>
+
+  <canvas id="canvas" width="400" height="400"></canvas>
+  <div id="result"></div>
+
+  <script>
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const lineWidthRange = document.getElementById("lineWidth");
+    const colorPicker = document.getElementById("colorPicker");
+    const clearBtn = document.getElementById("clearBtn");
+    const predictBtn = document.getElementById("predictBtn");
+    const resultDiv = document.getElementById("result");
+
+    let drawing = false;
+
+
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = colorPicker.value;
+    ctx.lineWidth = lineWidthRange.value;
+    ctx.lineCap = "round";
+
+
+    canvas.addEventListener("mousedown", () => (drawing = true));
+    canvas.addEventListener("mouseup", () => {
+      drawing = false;
+      ctx.beginPath();
+    });
+    canvas.addEventListener("mousemove", draw);
+
+    function draw(event) {
+      if (!drawing) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    }
+
+    lineWidthRange.addEventListener("input", (e) => {
+      ctx.lineWidth = e.target.value;
+    });
+
+    colorPicker.addEventListener("input", (e) => {
+      ctx.strokeStyle = e.target.value;
+    });
+
+    clearBtn.addEventListener("click", () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      resultDiv.textContent = "";
+    });
+
+    let model;
+    const classes = [
+      "Jilguero americano",
+      "Lechuza común",
+      "Abejaruco carmín",
+      "Pájaro carpintero velloso",
+      "Pingüino emperador",
+      "Flamenco"
+    ];
+
+    async function loadModel() {
+      model = await tf.loadGraphModel("https://actividad5-ia-pajaros.vercel.app/tfjs_model/model.json");
+      console.log("Modelo cargado!");
+    }
+    loadModel();
+
+    
+    predictBtn.addEventListener("click", async () => {
+      if (!model) return alert("Modelo no cargado aún.");
+      resultDiv.textContent = "Calculando predicción...";
+
+      const imgTensor = tf.browser
+        .fromPixels(canvas)
+        .resizeNearestNeighbor([224, 224]) 
+        .toFloat()
+        .div(tf.scalar(255.0))
+        .expandDims();
+
+      const prediction = model.predict(imgTensor);
+      const data = await prediction.data();
+
+      const topIdx = data.indexOf(Math.max(...data));
+      const clase = classes[topIdx];
+      const prob = (data[topIdx] * 100).toFixed(2);
+
+      resultDiv.textContent = `Predicción: ${clase} (${prob}%)`;
+
+      prediction.dispose();
+      imgTensor.dispose();
+    });
+  </script>
+</body>
+</html>
